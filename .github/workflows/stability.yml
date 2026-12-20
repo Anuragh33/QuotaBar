@@ -1,0 +1,30 @@
+name: Extended monitoring
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Simulated monitoring duration in seconds
+        type: choice
+        options: ['900', '3600', '14400']
+        default: '3600'
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify monitoring, outage and sleep recovery counts and timed shutdown
+        env:
+          QB_SOAK_SECONDS: ${{ inputs.duration }}
+        run: Scripts/check-stability.sh
+      - name: Measure isolated app and exercise recovery
+        run: |
+          Scripts/package.sh
+          QB_IDLE_GROWTH_MIB=32 QB_IDLE_SECONDS=300 Scripts/measure-idle.sh
+          Scripts/check-recovery.sh
+      - name: Exercise large history reads and chart retention
+        run: QB_MILLION=1 QB_BENCHMARK=1 swift test -c release --filter 'PagingTests|PerformanceTests'

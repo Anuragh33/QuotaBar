@@ -1,0 +1,14 @@
+include:
+  - project.yml
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
+targets:
+  QuotaBar:
+    dependencies:
+      - package: Sparkle
+    info:
+      properties:
+        SUFeedURL: $(QB_UPDATE_FEED)
+        SUPublicEDKey: $(QB_UPDATE_KEY)

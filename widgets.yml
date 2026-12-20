@@ -1,0 +1,28 @@
+include:
+  - project.yml
+settings:
+  QB_GROUP: $(DEVELOPMENT_TEAM).local.quotabar
+targets:
+  QuotaBar:
+    settings:
+      INFOPLIST_KEY_QuotaGroup: $(QB_GROUP)
+      CODE_SIGN_ENTITLEMENTS: Widgets/Host.entitlements
+    dependencies:
+      - target: QuotaWidget
+        embed: true
+  QuotaWidget:
+    platform: macOS
+    type: app-extension
+    sources: [Widgets/QuotaWidget.swift, QuotaBar/Core/WidgetSnapshot.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.quotabar.desktop.widget
+      MARKETING_VERSION: "1.0.0"
+      CURRENT_PROJECT_VERSION: "29"
+      CODE_SIGN_ENTITLEMENTS: Widgets/Widget.entitlements
+      SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        QuotaGroup: $(QB_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

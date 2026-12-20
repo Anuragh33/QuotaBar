@@ -1,0 +1,11 @@
+.build/
+.derived/
+dist/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+*.p12
+*.p8
+*.keychain-db
+.env
+__pycache__/

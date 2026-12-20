@@ -1,0 +1,131 @@
+name: QuotaBar DMG
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: QB_WAKE_ROUNDS=50 QB_OUTAGE_ROUNDS=100 QB_MONITOR_ROUNDS=250 swift test
+      - run: xcodegen generate
+      - name: Exercise hosted macOS controls and render both appearances
+        run: Scripts/preview-ui.sh --test-all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuotaBar-interface-previews
+          if-no-files-found: error
+          path: |
+            Docs/Images/menu*.png
+            Docs/Images/accounts*.png
+            Docs/Images/welcome*.png
+      - run: |
+          Scripts/package.sh
+          Scripts/check-release.sh --standalone
+          Scripts/check-hooks.sh
+          Scripts/check-recovery.sh
+          QB_LIVE_RECOVERY=1 python3 Scripts/beta-rehearsal.py
+          Scripts/check-updates.sh
+          Scripts/test-appcast.sh
+          Scripts/test-draft.sh
+          tag=$(python3 Scripts/release_version.py dist/QuotaBar.app/Contents/Info.plist)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "$tag"; fi
+          python3 Scripts/release-notes.py "$tag" > dist/release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuotaBar-local-test-only
+          if-no-files-found: error
+          path: |
+            dist/QuotaBar.dmg
+            dist/QuotaBar.dmg.sha256
+            dist/release-notes.md
+  sign:
+    concurrency:
+      group: sign-${{ github.ref }}
+      cancel-in-progress: false
+    outputs:
+      manifest: ${{ steps.checksums.outputs.manifest }}
+      commit: ${{ steps.checksums.outputs.commit }}
+    needs: preview
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: production
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: Scripts/github-release.sh
+        env:
+          SIGN_IDENTITY: ${{ vars.SIGN_IDENTITY }}
+          QB_UPDATE_KEY: ${{ vars.QB_UPDATE_KEY }}
+          P12_BASE64: ${{ secrets.P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+      - name: Sign final DMG for Sparkle and verify against embedded key
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          signer=.derived/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update
+          signature=$(printf '%s\n' "${SPARKLE_PRIVATE_KEY:?}" | "$signer" --ed-key-file - -p dist/QuotaBar.dmg)
+          unset SPARKLE_PRIVATE_KEY
+          python3 Scripts/release-notes.py "$GITHUB_REF_NAME" > dist/release-notes.md
+          swift -swift-version 6 Scripts/appcast.swift dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$signature"
+      - name: Validate release files and record transfer checksums
+        id: checksums
+        run: |
+          python3 Scripts/check-assets.py dist "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          (cd dist && shasum -a 256 QuotaBar.dmg QuotaBar.dmg.sha256 appcast.xml release-notes.md > transfer.sha256)
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(shasum -a 256 dist/transfer.sha256 | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-release
+          if-no-files-found: error
+          path: |
+            dist/QuotaBar.dmg
+            dist/QuotaBar.dmg.sha256
+            dist/release-notes.md
+            dist/appcast.xml
+            dist/transfer.sha256
+  draft:
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ needs.sign.outputs.manifest }}
+          SIGNED_COMMIT: ${{ needs.sign.outputs.commit }}
+        run: |
+          [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          printf '%s  transfer.sha256\n' "$MANIFEST" | sha256sum --strict --check -
+          sha256sum --strict --check transfer.sha256
+          sha256sum --strict --check QuotaBar.dmg.sha256
+          [[ "$SIGNED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || exit 1
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$current" != "$SIGNED_COMMIT" ]]; then
+            echo "Release tag no longer points to the signed commit" >&2
+            exit 1
+          fi
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then options=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${options[@]}" \
+            --title "QuotaBar $GITHUB_REF_NAME" --notes-file release-notes.md \
+            QuotaBar.dmg QuotaBar.dmg.sha256 appcast.xml
