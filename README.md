@@ -4,6 +4,10 @@ Check your AI usage from the macOS menu bar. See how much quota remains, when it
 
 **macOS 14 or later** · Apple Silicon and Intel · No QuotaBar login required
 
+**[Download QuotaBar RC4 for Mac](https://github.com/Anuragh33/QuotaBar/releases/download/standalone-1.0.0-rc.4/QuotaBar.dmg)** · [SHA-256 checksum](https://github.com/Anuragh33/QuotaBar/releases/download/standalone-1.0.0-rc.4/QuotaBar.dmg.sha256)
+
+This public beta is ad-hoc signed and unnotarized. macOS Gatekeeper may block it. Automatic updates and widgets are unavailable in this build.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/menu-dark.png">
   <img src="Docs/Images/menu.png" alt="Menu bar panel with service tabs, remaining capacity and reset times for two fictional accounts." width="372">
@@ -25,9 +29,9 @@ Check your AI usage from the macOS menu bar. See how much quota remains, when it
 
 ## Install
 
-Build 29 is a release candidate. [Read the beta checklist](BETA.md) before upgrading. [Build locally](BUILD.md) or wait for the signed prerelease.
+Build 29 is a release candidate. [Read the beta checklist](BETA.md) before upgrading. You can also [build locally](BUILD.md).
 
-When a stable version is available, download **QuotaBar.dmg** and **QuotaBar.dmg.sha256** from the same GitHub Release. In their folder, run `shasum -a 256 -c QuotaBar.dmg.sha256`. Continue only if the result is `QuotaBar.dmg: OK`. Open the DMG and drag QuotaBar to Applications.
+Download **QuotaBar.dmg** and **QuotaBar.dmg.sha256** from the same GitHub Release. In their folder, run `shasum -a 256 -c QuotaBar.dmg.sha256`. Continue only if the result is `QuotaBar.dmg: OK`. Open the DMG and drag QuotaBar to Applications.
 
 ## Connect your first account
 
